@@ -40,21 +40,33 @@ export async function generateReviewNote(
     );
   }
 
+  const transcript = input.transcript;
   return {
     title: parsed.data.title.trim() || input.title,
-    summary: parsed.data.summary.trim(),
-    body: parsed.data.body.trim(),
-    keyPoints: uniqueStrings(parsed.data.key_points).slice(0, 16),
-    keywords: uniqueStrings(parsed.data.keywords).slice(0, 16),
+    summary: correctCodySpelling(parsed.data.summary.trim()),
+    body: correctCodySpelling(parsed.data.body.trim()),
+    keyPoints: uniqueStrings(parsed.data.key_points.map(correctCodySpelling)).slice(0, 16),
+    keywords: uniqueStrings(parsed.data.keywords.map(correctCodySpelling)).slice(0, 16),
     litEvents: parsed.data.lit_events
       .map((row) => ({
-        attorney: row.attorney.trim(),
-        caseName: row.case.trim(),
-        nextStep: row.next_step.trim(),
+        attorney: attorneyFromTranscript(row.attorney, transcript),
+        caseName: correctCodySpelling(row.case.trim()),
+        nextStep: correctCodySpelling(row.next_step.trim()),
       }))
       .filter((row) => row.attorney && row.caseName && row.nextStep)
       .slice(0, 80),
   };
+}
+
+function correctCodySpelling(value: string) {
+  return value.replace(/\bCody\b/g, "Kody").replace(/\bcody\b/g, "Kody");
+}
+
+function attorneyFromTranscript(name: string, transcript: string) {
+  const attorney = correctCodySpelling(name.trim());
+  if (!/^kody$/i.test(attorney)) return attorney;
+  if (/\b(kody|cody)\b/i.test(transcript)) return "Kody";
+  return "Unassigned";
 }
 
 /** @deprecated Use generateReviewNote */

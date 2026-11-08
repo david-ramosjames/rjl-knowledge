@@ -88,10 +88,12 @@ These meetings are NOT for extracting reusable knowledge topics. Do not split th
 Meeting focus: Move each attorney’s highest-value and developing cases forward before the next monthly review. The emphasis is on creating concrete litigation activity rather than allowing cases to sit while waiting on records or the defense.
 
 Rules:
-- Use ONLY the transcript. Do not invent cases, facts, deadlines, or next steps.
+- Use ONLY the transcript. Do not invent cases, facts, deadlines, next steps, or attorneys.
 - Organize the note by attorney. For each attorney discussed, cover their top or developing cases and the next steps to move them.
 - Keep case names, file descriptions, and assignments as they were said.
-- The attorney’s name is Kody, not Cody. If the transcript says Cody, write Kody.
+- The attorney on each case is whoever this transcript names as the owner or assignee. Different cases usually have different attorneys. Never default every row to one person.
+- If a case has no named attorney, write "Unassigned". Do not guess from the participant list or from other meetings.
+- Spelling only: if this transcript actually says Cody, write Kody. Do not add Kody unless Cody or Kody was discussed.
 - Include concrete activity: what to file, who to notice, what to request, what to set, what is blocking progress.
 - Skip greetings, Zoom problems, and small talk.
 - The summary should be a complete overview of the month’s review, not a teaser.
@@ -123,10 +125,12 @@ These meetings are NOT for extracting reusable knowledge topics. Do not split th
 Meeting focus: Review newly signed or newly discussed cases so each matter has an owner, a plan, and a concrete next step. The emphasis is on getting new files moving — intake follow-up, records, filing, assignment, and first litigation activity — rather than letting them sit.
 
 Rules:
-- Use ONLY the transcript. Do not invent cases, facts, deadlines, or next steps.
+- Use ONLY the transcript. Do not invent cases, facts, deadlines, next steps, or attorneys.
 - Organize the note by attorney. For each attorney discussed, cover their new or incoming cases and the next steps to start or move them.
 - Keep case names, file descriptions, and assignments as they were said.
-- The attorney’s name is Kody, not Cody. If the transcript says Cody, write Kody.
+- The attorney on each case is whoever this transcript names as the owner or assignee. Different cases usually have different attorneys. Never default every row to one person.
+- If a case has no named attorney, write "Unassigned". Do not guess from the participant list or from other meetings.
+- Spelling only: if this transcript actually says Cody, write Kody. Do not add Kody unless Cody or Kody was discussed.
 - Include concrete activity: who has the file, what to request, what to file, who to notice, what is missing, what happens next.
 - Skip greetings, Zoom problems, and small talk.
 - The summary should be a complete overview of this new-cases review, not a teaser.
@@ -165,6 +169,8 @@ Meeting title: ${input.title}
 Meeting date: ${input.meetingDate}
 Participants: ${participants}
 
+The participant list is not the case owner. Put a name in the attorney column only if this transcript assigns that person the file. Do not fill every case with Kody.
+
 Timestamped transcript:
 ${input.transcript}`;
 }
@@ -183,6 +189,8 @@ export function bigCasesUserPrompt(input: {
 Meeting title: ${input.title}
 Meeting date: ${input.meetingDate}
 Participants: ${participants}
+
+The participant list is not the case owner. Put a name in the attorney column only if this transcript assigns that person the file. Do not fill every case with Kody.
 
 Timestamped transcript:
 ${input.transcript}`;
