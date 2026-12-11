@@ -258,6 +258,20 @@ export async function getTopicBySlug(slug: string) {
   });
 }
 
+export async function listPublishedTopics() {
+  return prisma.topic.findMany({
+    where: { status: TopicStatus.APPROVED },
+    include: {
+      discussions: {
+        orderBy: [{ meeting: { meetingDate: "desc" } }, { createdAt: "desc" }],
+        take: 1,
+        select: { meeting: { select: { title: true } } },
+      },
+    },
+    orderBy: [{ lastDiscussedAt: "desc" }, { updatedAt: "desc" }, { title: "asc" }],
+  });
+}
+
 export async function listTopicsForAdmin() {
   return prisma.topic.findMany({
     where: { status: TopicStatus.APPROVED },
