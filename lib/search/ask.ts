@@ -14,6 +14,7 @@ import {
 } from "@/lib/search";
 import { backfillKnowledgeIndex, searchKnowledgeChunks } from "@/lib/search/index-knowledge";
 import { articleKindLabel } from "@/lib/meetings/kinds";
+import { matchesSearchSources, type SearchSource } from "@/lib/search/sources";
 import { asStringArray } from "@/lib/utils";
 
 export type KnowledgeAskCitation = {
@@ -74,6 +75,24 @@ async function loadPassage(item: KnowledgeSearchResult) {
   return passageForResult(item, `${points}\n${excerpts}`);
 }
 
+async function markVideoSources(results: KnowledgeSearchResult[]) {
+  const topicIds = results.filter((item) => item.kind === "topic").map((item) => item.id);
+  if (topicIds.length === 0) return results;
+  const withVideo = await prisma.topic.findMany({
+    where: {
+      id: { in: topicIds },
+      discussions: { some: { meeting: { youtubeVideoId: { not: "" } } } },
+    },
+    select: { id: true },
+  });
+  const ids = new Set(withVideo.map((topic) => topic.id));
+  return results.map((item) =>
+    item.kind === "topic" && ids.has(item.id)
+      ? { ...item, sources: ["video", "meeting"] as SearchSource[] }
+      : item,
+  );
+}
+
 function toResultFromChunk(chunk: {
   kind: KnowledgeKind;
   sourceId: string;
@@ -93,11 +112,17 @@ function toResultFromChunk(chunk: {
     summary: "",
     lastDiscussedAt: null,
     meta: articleKindLabel({ category: chunk.category }),
+    sources: (chunk.kind === "topic" || chunk.category === "Big Cases" || chunk.category === "New Cases"
+      ? ["meeting"]
+      : ["document"]) as SearchSource[],
     rank: 40 + chunk.score * 60,
   };
 }
 
-export async function askKnowledge(query: string, options?: { category?: string }): Promise<KnowledgeAskResult | null> {
+export async function askKnowledge(
+  query: string,
+  options?: { category?: string; sources?: SearchSource[] },
+): Promise<KnowledgeAskResult | null> {
   const q = query.trim();
   if (q.length < 2) return null;
 
@@ -122,6 +147,10 @@ export async function askKnowledge(query: string, options?: { category?: string 
       semanticResults = chunks
         .filter((chunk) => chunk.score >= 0.28)
         .map(toResultFromChunk);
+      if (options?.sources?.includes("video")) {
+        semanticResults = await markVideoSources(semanticResults);
+      }
+      semanticResults = semanticResults.filter((item) => matchesSearchSources(item.sources, options?.sources ?? []));
     }
   } catch (error) {
     logError("Semantic search unavailable; using keyword passages", {

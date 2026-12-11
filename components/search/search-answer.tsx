@@ -7,8 +7,17 @@ import { RichNote } from "@/components/articles/rich-note";
 import { SearchThinking } from "@/components/search/search-thinking";
 import { Badge } from "@/components/ui/badge";
 import type { KnowledgeAskResult } from "@/lib/search/ask";
+import type { SearchSource } from "@/lib/search/sources";
 
-export function SearchAnswer({ query, category }: { query: string; category?: string }) {
+export function SearchAnswer({
+  query,
+  category,
+  sources = [],
+}: {
+  query: string;
+  category?: string;
+  sources?: SearchSource[];
+}) {
   const [result, setResult] = useState<KnowledgeAskResult | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "hidden">("loading");
 
@@ -27,7 +36,7 @@ export function SearchAnswer({ query, category }: { query: string; category?: st
     fetch("/api/search/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q, category }),
+      body: JSON.stringify({ q, category, sources }),
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("ask failed");
@@ -49,7 +58,7 @@ export function SearchAnswer({ query, category }: { query: string; category?: st
     return () => {
       cancelled = true;
     };
-  }, [query, category]);
+  }, [query, category, sources.join(",")]);
 
   if (status === "hidden") return null;
 

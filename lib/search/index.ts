@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { Prisma, TopicStatus } from "@/lib/generated/prisma/client";
 import { articleKindLabel } from "@/lib/meetings/kinds";
+import { matchesSearchSources, type SearchSource } from "@/lib/search/sources";
 
 function articleKindMeta(category: string, fileName?: string | null) {
   const label = articleKindLabel({ category });
@@ -21,19 +22,35 @@ export type KnowledgeSearchResult = {
   summary: string;
   lastDiscussedAt: Date | null;
   meta?: string;
+  sources: SearchSource[];
   rank: number;
 };
+
+function topicSources(hasVideo: boolean): SearchSource[] {
+  return hasVideo ? ["video", "meeting"] : ["meeting"];
+}
+
+function articleSources(input: { category: string; meetingId?: string | null }): SearchSource[] {
+  if (input.meetingId || input.category === "Big Cases" || input.category === "New Cases") {
+    return ["meeting"];
+  }
+  return ["document"];
+}
 
 const latestMeetingInclude = {
   discussions: {
     orderBy: [{ meeting: { meetingDate: "desc" as const } }, { createdAt: "desc" as const }],
     take: 1,
-    select: { meeting: { select: { title: true } } },
+    select: { meeting: { select: { title: true, youtubeVideoId: true } } },
   },
 } satisfies Prisma.TopicInclude;
 
 function meetingSourceLabel(topic: { discussions?: { meeting?: { title: string } | null }[] }) {
   return topic.discussions?.[0]?.meeting?.title?.trim() || "Meeting";
+}
+
+function topicHasVideo(topic: { discussions?: { meeting?: { youtubeVideoId?: string | null } | null }[] }) {
+  return Boolean(topic.discussions?.some((discussion) => discussion.meeting?.youtubeVideoId));
 }
 
 type SearchRow = {
@@ -45,6 +62,7 @@ type SearchRow = {
   lastDiscussedAt: Date | null;
   discussionCount: bigint | number;
   meetingTitle: string | null;
+  hasVideo: boolean;
   rank: number;
 };
 
@@ -56,15 +74,17 @@ type ArticleSearchRow = {
   summary: string;
   updatedAt: Date;
   fileName: string | null;
+  meetingId: string | null;
   rank: number;
 };
 
 export async function searchKnowledge(
   query: string,
-  options?: { category?: string },
+  options?: { category?: string; sources?: SearchSource[] },
 ): Promise<KnowledgeSearchResult[]> {
   const q = query.trim();
   const category = options?.category?.trim();
+  const sources = options?.sources ?? [];
 
   if (!q && !category) return [];
 
@@ -73,7 +93,7 @@ export async function searchKnowledge(
     queryArticles(q, category),
   ]);
 
-  return [...topics, ...articles].sort((a, b) => {
+  return [...topics, ...articles].filter((item) => matchesSearchSources(item.sources, sources)).sort((a, b) => {
     if (b.rank !== a.rank) return b.rank - a.rank;
     const aDate = a.lastDiscussedAt?.getTime() ?? 0;
     const bDate = b.lastDiscussedAt?.getTime() ?? 0;
@@ -102,6 +122,7 @@ async function queryTopics(q: string, category?: string): Promise<KnowledgeSearc
       summary: topic.summary,
       lastDiscussedAt: topic.lastDiscussedAt,
       meta: meetingSourceLabel(topic),
+      sources: topicSources(topicHasVideo(topic)),
       rank: 1,
     }));
   }
@@ -128,6 +149,14 @@ async function queryTopics(q: string, category?: string): Promise<KnowledgeSearc
         ORDER BY m."meetingDate" DESC, d."createdAt" DESC
         LIMIT 1
       ) AS "meetingTitle",
+      EXISTS (
+        SELECT 1
+        FROM "Discussion" d
+        JOIN "Meeting" m ON m.id = d."meetingId"
+        WHERE d."topicId" = t.id
+          AND m."youtubeVideoId" IS NOT NULL
+          AND m."youtubeVideoId" <> ''
+      ) AS "hasVideo",
       (
         CASE
           WHEN lower(t.title) = lower(${q}) THEN 100
@@ -167,6 +196,7 @@ async function queryTopics(q: string, category?: string): Promise<KnowledgeSearc
     summary: row.summary,
     lastDiscussedAt: row.lastDiscussedAt,
     meta: row.meetingTitle?.trim() || "Meeting",
+    sources: topicSources(Boolean(row.hasVideo)),
     rank: Number(row.rank),
   }));
 }
@@ -191,6 +221,7 @@ async function queryArticles(q: string, category?: string): Promise<KnowledgeSea
       summary: article.summary,
       lastDiscussedAt: article.updatedAt,
       meta: articleKindMeta(article.category, article.fileName),
+      sources: articleSources(article),
       rank: 1,
     }));
   }
@@ -207,6 +238,7 @@ async function queryArticles(q: string, category?: string): Promise<KnowledgeSea
       a.summary,
       a."updatedAt",
       a."fileName",
+      a."meetingId",
       (
         CASE
           WHEN lower(a.title) = lower(${q}) THEN 100
@@ -247,6 +279,7 @@ async function queryArticles(q: string, category?: string): Promise<KnowledgeSea
     summary: row.summary,
     lastDiscussedAt: row.updatedAt,
     meta: articleKindMeta(row.category, row.fileName),
+    sources: articleSources(row),
     rank: Number(row.rank),
   }));
 }
@@ -277,6 +310,7 @@ export async function getRecentKnowledge(limit = 6): Promise<KnowledgeSearchResu
       summary: topic.summary,
       lastDiscussedAt: topic.lastDiscussedAt ?? topic.updatedAt,
       meta: meetingSourceLabel(topic),
+      sources: topicSources(topicHasVideo(topic)),
       rank: 1,
     })),
     ...articles.map((article) => ({
@@ -289,6 +323,7 @@ export async function getRecentKnowledge(limit = 6): Promise<KnowledgeSearchResu
       summary: article.summary,
       lastDiscussedAt: article.updatedAt,
       meta: articleKindMeta(article.category, article.fileName),
+      sources: articleSources(article),
       rank: 1,
     })),
   ]
@@ -340,6 +375,7 @@ export async function getRelatedKnowledge({
       summary: topic.summary,
       lastDiscussedAt: topic.lastDiscussedAt ?? topic.updatedAt,
       meta: meetingSourceLabel(topic),
+      sources: topicSources(topicHasVideo(topic)),
       rank: 1,
     })),
     ...articles.map((article) => ({
@@ -352,6 +388,7 @@ export async function getRelatedKnowledge({
       summary: article.summary,
       lastDiscussedAt: article.updatedAt,
       meta: articleKindMeta(article.category, article.fileName),
+      sources: articleSources(article),
       rank: 1,
     })),
   ]
